@@ -25,13 +25,12 @@ fn main() void {
     for arg in args {
         if arg == "--yes" or arg == "-y" {
             yes = true;
+        } else {
+            printerr($"Comando desconhecido: '{arg}'");
+            os.exit(1);
         }
     }
 
-    # if len(args) > 2 {
-    #     printerr("ERRO: argumentos inválidos");
-    #     os.exit(1);
-    # }
     const update_commands = {
         "apt-get": "sudo apt-get update && sudo apt-get upgrade -y",
         "flatpak": "flatpak update",
