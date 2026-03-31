@@ -1,0 +1,88 @@
+import os;
+import strings;
+import io;
+
+fn command_exists(bin: string) bool {
+    const r = os.spawn($"command -v {bin}", false)["exit_code"];
+
+    return r == 0;
+}
+
+fn run(cmd: val) void {
+    os.spawn(to_str(cmd), true) ~> os.assert("Não foi Possível atualizar");
+}
+
+# utils
+fn sep() void {
+    "=" ~> strings.repeat(74) ~> print();
+}
+
+fn main() void {
+    const args = os.args();
+
+    var yes = false;
+
+    for arg in args {
+        if arg == "--yes" or arg == "-y" {
+            yes = true;
+        }
+    }
+
+    # if len(args) > 2 {
+    #     printerr("ERRO: argumentos inválidos");
+    #     os.exit(1);
+    # }
+    const update_commands = {
+        "apt-get": "sudo apt-get update && sudo apt-get upgrade -y",
+        "flatpak": "flatpak update",
+        "snap": "sudo snap refresh"
+    };
+
+    var detected_managers = [""];
+
+    print("###### UP - The System Updater ######");
+    # sep();
+
+    if command_exists("apt-get") {
+        push(detected_managers, "apt-get");
+    } 
+
+    if command_exists("flatpak") {
+        push(detected_managers, "flatpak");
+    }   
+
+    if command_exists("snap") {
+        push(detected_managers, "snap");
+    }
+    
+    print("\nDetected managers:");
+    for i in detected_managers {
+        if (len(to_str(i)) > 0){
+            print($"\t - {i}");
+        }
+    }
+
+    print("");
+    sep();
+
+    if (not yes){
+        if (io.read_line("\nDeseja Continuar (s/n)? ~> ") != "s") {
+            print("Saindo...");
+            os.exit(0);
+        } 
+    }
+
+    for c in detected_managers {
+        io.clear();
+        const cmd = to_str(c);
+        if len(cmd) > 0 {
+            print($"Atualizando {cmd}....");
+            update_commands[to_str(c)] ~> run();
+        }
+    }    
+
+    io.clear();
+    print("Tudo Pronto!");
+}
+
+main();
