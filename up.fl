@@ -1,92 +1,149 @@
 import os;
-import strings;
+import process;
+import str;
 import io;
-
-fn run(cmd: val) void {
-    os.spawn(to_str(cmd), true);
-}
+import term;
 
 # utils
-fn sep() void {
-    "=" ~> strings.repeat(74) ~> print();
+fn run(cmd: val) int {
+    return to_int(process.spawn(to_str(cmd), true)["exit_code"]);
 }
 
-fn main() void {
-    # cores
-    const GREEN = "\033[1;32m";
-    const RESET = "\033[0m";
+fn sep() void {
+    "=" ~> str.repeat(74) ~> print();
+}
 
-    const args = os.args();
+fn detect_managers() arr<string> {
+    const managers_to_detect = ["apt-get", "flatpak", "snap"];
+    var managers = str_array();
 
-    var yes = false;
-
-    for arg in args {
-        if arg == "--yes" or arg == "-y" {
-            yes = true;
+    for manager in managers_to_detect {
+        if os.command_exists(manager) {
+            push(managers, manager);
         }
     }
 
-    var update_commands = {
-        "apt-get": "apt-get update && apt-get upgrade",
+    return managers;    
+}
+
+# commands
+fn help() void {
+    print("Usage: up [options]\n");
+
+    print("Available Options");
+    print("\t-y, --yes:        It goes on without asking if you want to continue.");
+    print("\t-h, --help:       Show this log.");
+    print("\t-V, --version:    Show up version.");
+}
+
+fn version() void {
+    print("v0.3.0-dev");
+}
+
+fn dry_run(update_commands: val, managers: arr<string>) void {
+    print("Would update: ");
+
+    for i in managers {
+        print($"\t - {term.GREEN}{i}{term.RESET}");
+        
+    }
+
+    print("\nCommand to run:");
+    for i in managers {
+        print($"\t - {term.GREEN}{update_commands[i]}{term.RESET}");
+    }
+    
+    print();
+    sep();
+}
+
+fn main() void {
+    const args = os.args();
+
+    # flags
+    var yes = false;
+    var dry = false;
+
+    const update_commands = {
+        "apt-get": "apt-get update && apt-get upgrade -y",
         "flatpak": "flatpak update -y",
         "snap": "sudo snap refresh"
     };
 
-    var detected_managers = [""];
+    const managers = detect_managers();
 
-    io.clear();
-    if not yes {
-        print("###### UP - The System Updater ######");
-    }
-
-    if os.command_exists("apt-get") {
-        push(detected_managers, "apt-get");
-    } 
-
-    if os.command_exists("flatpak") {
-        push(detected_managers, "flatpak");
-    }   
-
-    if os.command_exists("snap") {
-        push(detected_managers, "snap");
-    }
-    
-    if not yes {
-        print("\nDetected managers:");
-        for i in detected_managers {
-            if (len(to_str(i)) > 0){
-                print($"\t - {GREEN}{i}{RESET}");
-            }
+    for arg in args {
+        if arg == "-h" or arg == "--help" {
+            help();
+            process.exit(0);
         }
 
-        print("");
+       if arg == "-V" or arg == "--version" {
+            version();
+            process.exit(0);
+        }
+
+        if arg == "--dry" or arg == "-d" {
+            dry_run(update_commands, managers);
+            process.exit(0);
+        }
+
+        if arg == "--yes" or arg == "-y" {
+            yes = true;
+        }
+
+    }
+
+    if not yes {
+        print("\nDetected managers:");
+        for i in managers {
+            print($"\t - {term.GREEN}{i}{term.RESET}");
+        }
+
+        print();
         sep();
     }
 
     if not yes {
-        if (io.read_line("\nDeseja Continuar (s/n)? ~> ") != "s") {
-            print("Saindo...");
-            os.exit(0);
+        if (io.read_line($"\nDo you want to continue (y/n)? ~> {term.GREEN}") != "y") {
+            print(term.RESET);
+            print("Exiting...");
+            process.exit(0);
         } 
+
+            print(term.RESET);
+
     }
 
     if not os.is_root() {
-        print("Tentando elevar como root...");
+        if not yes {
+            print("Trying to elevate as root...");
+        }
 
         os.require_root(["-y"])
-            ~> if_fail("Falha ao elevar privilégios. O 'sudo' está disponível?");
+            ~> if_fail("Failed to elevate privileges. Is 'sudo' available?");
     }
 
-    for c in detected_managers {
-        const cmd = to_str(c);
-        if len(cmd) > 0 {
-            io.write("stdout", $"\r\033[KAtualizando {cmd}...");
-            update_commands[to_str(c)] ~> run();
+    print();
+
+    var results = bool_array();
+
+    # update
+    const total = len(managers);
+
+    for i in range(0, total) {
+        const command = managers[i];
+        print($"[{i + 1}/{total}] Updating {managers[i]}...");
+    
+        const exit = update_commands[command] ~> run();
+
+        if exit == 0 {
+            print("ok");
         }
+    
     }    
 
-    # io.clear();
-    print("Tudo Pronto!");
+    print("\nAll Ready!");
 }
 
 main();
